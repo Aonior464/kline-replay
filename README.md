@@ -87,6 +87,7 @@ pip install -r requirements.txt
 | `Ashare.py` | 实时行情数据模块 |
 | `requirements.txt` | Python依赖包列表 |
 | `启动.vbs` | 一键启动（无黑窗口） |
+| `关闭后端.vbs` | 一键停止后端（无黑窗口） |
 | `start.bat` | Windows启动脚本 |
 | `start.sh` | Linux/Mac启动脚本 |
 
@@ -102,7 +103,7 @@ A: 检查网络连接。如果开了代理/VPN，可能影响数据获取，关�
 A: 试试换国内镜像源：`pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple`
 
 **Q: 怎么关闭后端服务？**
-A: 如果用 `启动.vbs` 启动的，打开任务管理器，找到 `python` 进程结束即可。如果用 `start.bat` 启动的，关掉那个黑窗口就行。
+A: 双击项目里的 **`关闭后端.vbs`** —— 会自动找到并停掉后台的 `backend.py`，无窗口、不残留进程。用 `启动后端.bat` 启动的，直接关掉那个黑窗口也行。
 
 ## 数据来源
 
