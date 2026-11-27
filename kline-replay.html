@@ -44,7 +44,8 @@ button:active{transform:scale(0.97)}
 .chart-area{flex:1;min-height:0;position:relative}
 #kc{width:100%;height:100%}
 /* ===== Sub Toolbar (in chart) ===== */
-.sub-toolbar{position:absolute;top:0;left:0;right:0;z-index:5;height:40px;display:flex;align-items:center;padding:0 12px;gap:10px;font-size:13px;background:var(--bg);border-bottom:1px solid var(--border-l)}
+.sub-toolbar{position:absolute;top:0;left:0;right:0;z-index:5;height:40px;display:flex;align-items:center;padding:0 12px;gap:8px;font-size:13px;background:var(--bg);border-bottom:1px solid var(--border-l);flex-wrap:nowrap;overflow:hidden}
+.sub-toolbar>*{flex-shrink:0;white-space:nowrap}
 .sub-toolbar .ot{font-weight:700;font-size:14px;color:var(--text);cursor:pointer;padding:4px 8px;border-radius:4px;transition:background .15s}
 .sub-toolbar .ot:hover{background:rgba(41,98,255,.08);color:var(--accent)}
 .sub-toolbar .pr{font-weight:700;font-size:15px} .sub-toolbar .cg{font-size:12px;font-weight:500}
@@ -54,6 +55,13 @@ button:active{transform:scale(0.97)}
 
 .ohlc-bar{position:absolute;top:6px;left:10px;z-index:5;font-size:11px;display:flex;flex-wrap:wrap;gap:3px 10px;pointer-events:none;display:none}
 .ohlc-bar span{white-space:nowrap} .ol{color:var(--text2)} .ov{font-weight:600} .ohlc-bar .ot{color:var(--text);font-weight:600;font-size:11px;margin-right:4px}
+/* 历史估值 PE 角标 / 所属板块角标 */
+.pe-tag,.ind-tag{font-size:11px;line-height:1.5;color:var(--text2);border:1px solid var(--border);border-radius:4px;padding:1px 6px;white-space:nowrap;cursor:default;background:var(--panel)}
+.pe-tag b,.ind-tag b{color:var(--text);font-weight:600}
+.pe-tag .pep{margin-left:5px;color:var(--text3);font-size:10px}
+.ind-tag{border-color:rgba(171,71,188,.35)}
+.ind-tag .indp{margin-left:4px;color:var(--text3);font-size:10px}
+.ind-tag .ind-name{display:inline-block;max-width:132px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 .rp-badge{display:none!important}
 .chart-hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--text3);font-size:15px;gap:10px;z-index:3}
 .chart-hint .hs{font-size:12px;color:#ccc} .chart-hint.hidden{display:none}
@@ -104,6 +112,7 @@ button:active{transform:scale(0.97)}
 .prg-w input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2.5px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);cursor:pointer;margin-top:-5px}
 .prg-w input[type=range]:disabled{opacity:.35;cursor:default}
 .prg-t{font-size:12px;color:var(--text2);font-weight:500;white-space:nowrap}
+.prg-v{font-size:10px;color:var(--text3);white-space:nowrap;margin-left:2px;user-select:none;opacity:.75}
 .spd-sel{height:30px;padding:0 8px;border-radius:6px;background:var(--panel);border:none;color:var(--text2);font-size:11px;font-family:var(--font);cursor:pointer;outline:none} .spd-sel:disabled{opacity:.3}
 
 /* ===== Chip Panel ===== */
@@ -299,6 +308,11 @@ button:active{transform:scale(0.97)}
 .sm-iw svg{width:18px;height:18px;fill:var(--text3);flex-shrink:0}
 .sm-i{flex:1;background:0;border:0;outline:0;color:var(--text);font-size:15px;font-family:var(--font)} .sm-i::placeholder{color:var(--text3)}
 .sm-r{flex:1;overflow-y:auto}
+/* 搜索加载态 / 失败重试 */
+.sm-status{display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 16px;color:var(--text3);font-size:12px;text-align:center}
+.sm-spin{width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:smspin .7s linear infinite;flex-shrink:0}
+@keyframes smspin{to{transform:rotate(360deg)}}
+.sm-retry{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .sm-sec{padding:8px 16px 4px;font-size:11px;color:var(--text3);letter-spacing:.5px}
 .si{display:flex;align-items:center;padding:8px 16px;cursor:pointer;transition:.15s;border-left:3px solid transparent} .si:hover,.si.fc{background:var(--hover);border-left-color:var(--accent)}
 .si .c{font-size:14px;font-weight:600;color:var(--text);min-width:70px} .si .n{font-size:13px;color:var(--text2);flex:1}
@@ -349,6 +363,7 @@ button:active{transform:scale(0.97)}
   <div class="ts"></div>
   <div class="tg">
     <button class="tb" id="bChip" title="筹码分布"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M4 9h4v11H4zm6-4h4v15h-4zm6 8h4v7h-4z"/></svg>筹码</button>
+    <button class="tb" id="bPe" title="显示/隐藏 PE 副图"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M3.5 18.49l6-6.01 4 4L22 6.92l-1.41-1.41-7.09 7.97-4-4L2 16.99z"/></svg>PE</button>
     <div class="td"></div>
     <button class="tb" id="bFs" title="全屏 (F)"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg></button>
   </div>
@@ -363,6 +378,8 @@ button:active{transform:scale(0.97)}
         <span class="ot" id="stName"></span>
         <span class="pr" id="cp">--</span>
         <span class="cg" id="cc">--</span>
+        <span class="pe-tag" id="peTag" style="display:none"></span>
+        <span class="ind-tag" id="indTag" style="display:none"></span>
         <button class="fav-btn" id="bFav" title="加入自选"><svg viewBox="0 0 24 24"><path id="favIc" d="M22 9.24l-7.19-.62L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21 12 17.27 18.18 21l-1.63-7.03L22 9.24zM12 15.4l-3.76 2.27 1-4.28-3.32-2.88 4.38-.38L12 6.1l1.71 4.04 4.38.38-3.32 2.88 1 4.28L12 15.4z"/></svg><span id="favText">自选</span></button>
         <div class="st-sep"></div>
         <div class="tg" id="pg"><button class="per" data-k="fs">分时</button><button class="per act" data-k="101">日K</button><button class="per" data-k="102">周K</button><button class="per" data-k="103">月K</button></div>
@@ -400,6 +417,7 @@ button:active{transform:scale(0.97)}
   <button class="rb" id="bLt" disabled title="跳到最新 (Esc)" style="display:none"><svg viewBox="0 0 24 24"><path d="M5.59 7.41L10.18 12l-4.59 4.59L7 18l6-6-6-6zM16 6h2v12h-2z"/></svg></button>
   <select class="spd-sel" id="spd" style="display:none" disabled><option value="1000" selected>1x</option></select>
   <button class="rp-tgl" id="rpTgl" style="display:none"></button>
+  <span class="prg-v" id="pver">pe v4</span>
 </div>
 <div class="sim" id="stockInfoModal"><div class="sim-bk" id="simBk"></div><div class="sim-dlg"><div class="sim-hdr"><div class="sim-hdr-left"><span class="sim-hdr-name" id="simName"></span><span class="sim-hdr-code" id="simCode"></span><span class="sim-hdr-tag" id="simIndustry"></span></div><button class="sim-close" id="simClose">&times;</button></div><div class="sim-scroll" id="simBody"></div></div></div>
 
@@ -429,6 +447,23 @@ let posOvEnabled=false;
 let loadKVer=0; // 加载版本号，用于中断旧请求
 const klineCache=new Map(); // secid -> {klines, ts}
 const KLINE_CACHE_TTL=5*60*1000; // 缓存5分钟
+let valSeries=[], valCode=null; // 历史估值序列（按日期升序），用于回放时查看当期 PE
+let indInfo=null, indCode=null; // 所属板块 + 行业平均 PE
+let indLoading=false, indFailed=false;
+// PE 副图展开/收起（记住上次选择）
+let peOpen=(()=>{try{return localStorage.getItem('kr5_pe')!=='0';}catch(e){return true;}})();
+function setPeOpen(v){
+  peOpen=!!v;
+  try{localStorage.setItem('kr5_pe',peOpen?'1':'0');}catch(e){}
+  const b=$('bPe');if(b)b.classList.toggle('act',peOpen);
+  // 收起状态下没有估值数据时，展开就顺手补拉一次
+  if(peOpen&&curStock&&!valSeries.length)fetchValuation(curStock);
+  if(chart&&fullData.length){
+    const n=rpMode?visibleLen:fullData.length;
+    if(n>0)renderC(n,false);
+  }
+  toast(peOpen?'PE 副图已展开':'PE 副图已收起，主图自动放大');
+}
 
 const $=id=>document.getElementById(id);
 
@@ -453,7 +488,7 @@ function ld(v){$('ldBar').classList.toggle('show',v);}
 
 // ===== API配置 =====
 // 本地后端地址，如果本地后端未启动则自动降级到东方财富
-const BACKEND_URL='http://localhost:8000';
+const BACKEND_URL='http://127.0.0.1:8000'; // 必须用 127.0.0.1：localhost 会先试 IPv6 ::1，后端只监听 IPv4，每次请求白等 2 秒
 let backendAvailable=null; // null=未知, true=可用, false=不可用
 
 const HOSTS_SEARCH=['searchapi.eastmoney.com','search.eastmoney.com'];
@@ -630,15 +665,189 @@ async function fetchEastmoneyKline(stock, skipCache){
   return data;
 }
 
-// 本地后端搜索
-async function searchBackendStocks(kw){
+// ===== 历史估值（PE/PB）=====
+// 请求后端 /api/stock/valuation，拿到按日期升序的估值序列；
+// 回放/悬停时用「当日或之前最近一个交易日」的估值，即当期 PE。
+async function fetchValuation(stock){
+  if(!stock||!stock.code)return;
+  const code=stock.code;
+  valCode=code;valSeries=[];updPeTag();
   try{
-    const res=await fetch(BACKEND_URL+'/api/search?keyword='+encodeURIComponent(kw));
+    const res=await fetch(BACKEND_URL+'/api/stock/valuation?code='+encodeURIComponent(code));
+    if(!res.ok)return;
+    const j=await res.json();
+    if(valCode!==code)return; // 期间已切到别的股票，丢弃
+    const items=(j&&j.data&&j.data.items)||[];
+    valSeries=items.filter(x=>x&&x.date).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0);
+    console.log('估值序列:',code,valSeries.length+'条');
+    updPeTag();
+    // 数据到位后重绘一次，让 PE 副图出现
+    if(chart&&fullData.length){
+      const n=rpMode?visibleLen:fullData.length;
+      if(n>0)renderC(n,false);
+    }
+  }catch(e){console.warn('估值数据获取失败:',e);}
+}
+// 取某天（或之前最近一个交易日）的估值
+function peAt(dateStr){
+  if(!valSeries.length||!dateStr)return null;
+  let lo=0,hi=valSeries.length-1,best=-1;
+  while(lo<=hi){const m=(lo+hi)>>1;if(valSeries[m].date<=dateStr){best=m;lo=m+1;}else hi=m-1;}
+  return best>=0?valSeries[best]:null;
+}
+// 该 PE 在「截至某日」的历史中的分位（越低越便宜）——避免回放时用到未来数据
+function pePct(v, upto){
+  if(!v||v<=0||!valSeries.length)return null;
+  let n=0,c=0;
+  for(const x of valSeries){
+    if(upto&&x.date>upto)break;
+    if(x.pe_ttm>0){n++;if(x.pe_ttm<=v)c++;}
+  }
+  return n>=60?Math.round(c/n*100):null;
+}
+// 历史 PE 中位数（正 PE 样本，截至某日），用于副图参考线
+let _peMedCache={key:'',v:null};
+function peMedian(upto){
+  const key=valSeries.length+'|'+(upto||'');
+  if(_peMedCache.key===key)return _peMedCache.v;
+  const a=[];
+  for(const x of valSeries){
+    if(upto&&x.date>upto)break;
+    if(x.pe_ttm>0)a.push(x.pe_ttm);
+  }
+  a.sort((p,q)=>p-q);
+  const v=a.length?+a[a.length>>1].toFixed(2):null;
+  _peMedCache={key,v};
+  return v;
+}
+// 顶部 PE 角标：跟随回放位置
+function updPeTag(dateStr){
+  const el=$('peTag');if(!el)return;
+  const date=dateStr||((rpMode&&visibleLen>0&&fullData[visibleLen-1])?fullData[visibleLen-1].date:(dailyData.length?dailyData[dailyData.length-1].date:''));
+  const v=peAt(date);
+  if(!v||v.pe_ttm==null){el.style.display='none';return;}
+  el.style.display='';
+  const approx=v.date!==date?'≈':'';
+  const pct=pePct(v.pe_ttm,date);
+  // 负 PE = 亏损，直接标"亏损"比给个负数字更好懂（具体数值在 title 里）
+  const peTxt=v.pe_ttm<0?'亏损':v.pe_ttm.toFixed(2);
+  el.innerHTML=`PE${approx} <b>${peTxt}</b>${pct!=null?`<span class="pep">${pct}%分位</span>`:''}`;
+  el.title=`${v.date} 估值：PE(TTM) ${v.pe_ttm.toFixed(2)}`
+    +(v.pe_static!=null?` · PE(静) ${v.pe_static.toFixed(2)}`:'')
+    +(v.pb!=null?` · PB ${v.pb.toFixed(2)}`:'')
+    +(v.total_mv?` · 总市值 ${fC(v.total_mv)}`:'')
+    +(pct!=null?`\n历史分位 ${pct}%（截至 ${date||v.date}，共 ${valSeries.length} 条样本；2018 年前为周频近似）`:'')
+    +(peMedian(date)!=null?`\n历史PE中位 ${peMedian(date)}（副图虚线）`:'')
+    +(approx?`\n${date} 无当日估值，取最近交易日 ${v.date}`:'');
+}
+// tooltip 里的估值两行
+function peTipRows(d){
+  const v=peAt(d.date);
+  if(!v||v.pe_ttm==null)return'';
+  const approx=v.date!==d.date?'≈':'';
+  const pct=pePct(v.pe_ttm,d.date);
+  let h=`<span style="color:#787b86">PE(TTM)</span><span style="font-weight:500">${approx}${v.pe_ttm.toFixed(2)}${pct!=null?`<span style="color:#787b86"> · ${pct}%分位</span>`:''}</span>`;
+  if(v.pb!=null)h+=`<span style="color:#787b86">PB</span><span style="font-weight:500">${v.pb.toFixed(2)}</span>`;
+  return h;
+}
+
+// ===== 所属板块 / 行业平均 PE =====
+async function fetchIndustry(stock, retry){
+  if(!stock||!stock.code)return;
+  const code=stock.code;
+  indCode=code;indInfo=null;indFailed=false;indLoading=true;updIndTag();
+  const fail=()=>{
+    if(indCode!==code)return;
+    indLoading=false;indFailed=true;updIndTag();
+  };
+  try{
+    const res=await fetch(BACKEND_URL+'/api/stock/industry?code='+encodeURIComponent(code));
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const j=await res.json();
+    if(indCode!==code)return;
+    const d=(j&&j.data)||null;
+    if(!d||(!d.board_name&&!d.industry)){ // 数据源超时/无行业（ETF、可转债等）
+      if(!retry){setTimeout(()=>{if(indCode===code)fetchIndustry(stock,true);},2500);return;}
+      fail();return;
+    }
+    indInfo=d;indLoading=false;indFailed=false;
+    console.log('行业信息:',code,d.board_name||d.industry,'行业PE',d.board_pe||d.industry_pe);
+    updIndTag();
+  }catch(e){
+    console.warn('行业数据获取失败:',e);
+    if(!retry){setTimeout(()=>{if(indCode===code)fetchIndustry(stock,true);},2500);return;}
+    fail();
+  }
+}
+function updIndTag(){
+  const el=$('indTag');if(!el)return;
+  if(!indInfo){
+    // 数据没到时给个占位，免得用户以为功能不存在；失败可点击重试
+    if(indFailed){
+      el.style.display='';
+      el.innerHTML='<span class="ind-name">行业PE</span> <b>—</b><span class="indp">点击重试</span>';
+      el.title='行业数据获取失败（后端可能刚重启或数据源超时），点击重新获取';
+      el.style.cursor='pointer';
+      el.onclick=()=>{el.onclick=null;el.style.cursor='default';if(curStock)fetchIndustry(curStock,false);};
+    }else if(indLoading&&curStock){
+      el.style.display='';
+      el.innerHTML='<span class="ind-name">行业PE</span> <b>…</b>';
+      el.title='正在获取所属板块与行业平均PE';
+      el.onclick=null;el.style.cursor='default';
+    }else{
+      el.style.display='none';
+    }
+    return;
+  }
+  el.onclick=null;el.style.cursor='default';
+  const board=indInfo.board_name||indInfo.industry;
+  // 行业平均 PE：优先东财板块成分股（TTM 口径），否则巨潮静态口径
+  // 标签名称必须与 PE 数字同源，避免「家电板块」配「电气机械」的 PE 这种张冠李戴
+  let pe=indInfo.board_pe,peMed=indInfo.board_pe_median,count=indInfo.board_count,src='东方财富·板块成分股';
+  let label=board;
+  if(pe==null&&indInfo.industry_pe!=null){
+    pe=indInfo.industry_pe;peMed=indInfo.industry_pe_median;count=indInfo.industry_count;src='巨潮资讯·证监会行业分类';
+    label=indInfo.industry||board;
+  }
+  const basis=indInfo.pe_basis||'';
+  el.style.display='';
+  el.innerHTML=`<span class="ind-name">${label}</span>${pe!=null?` <b>行业PE ${pe.toFixed(2)}</b>${basis?`<span class="indp">${basis}</span>`:''}`:''}`;
+  const last=rpMode&&visibleLen>0?fullData[visibleLen-1]:(dailyData.length?dailyData[dailyData.length-1]:null);
+  const pv=last?peAt(last.date):null;
+  const myPe=pv&&pv.pe_ttm;
+  const lines=[];
+  if(indInfo.boards&&indInfo.boards.length>1)lines.push('相关板块：'+indInfo.boards.map(b=>b.name).join(' / '));
+  if(indInfo.industry)lines.push('所属行业：'+indInfo.industry);
+  if(pe!=null)lines.push(`行业平均PE ${pe.toFixed(2)}${basis?`（${basis}口径）`:''}`+(peMed!=null?` · 中位数 ${peMed.toFixed(2)}`:'')+(count?` · 样本 ${count} 家`:''));
+  if(indInfo.industry_pe_date)lines.push('行业PE日期：'+indInfo.industry_pe_date);
+  if(myPe!=null){
+    let cmp='';
+    if(pe!=null&&pe>0){const d=(myPe-pe)/pe*100;cmp=`（${d>=0?'高于':'低于'}行业均值 ${Math.abs(d).toFixed(1)}%）`;}
+    lines.push(`${last.date} 个股 PE(TTM) ${myPe.toFixed(2)}${cmp}`);
+  }
+  const pct=last?pePct(myPe,last.date):null;
+  if(pct!=null)lines.push(`个股PE历史分位 ${pct}%（截至 ${last.date}）`);
+  lines.push('数据来源：'+src);
+  el.title=lines.join('\n');
+}
+
+let searchCtl=null; // 当前搜索请求，用于取消上一次
+async function searchBackendStocks(kw){
+  if(searchCtl)try{searchCtl.abort();}catch(e){}
+  const ctl=new AbortController();
+  searchCtl=ctl;
+  const timer=setTimeout(()=>{try{ctl.abort();}catch(e){}},15000); // 15秒硬超时
+  try{
+    const res=await fetch(BACKEND_URL+'/api/search?keyword='+encodeURIComponent(kw),{signal:ctl.signal});
     if(!res.ok)return null;
     return await res.json();
   }catch(e){
+    if(e&&e.name==='AbortError')throw new Error('请求超时');
     console.warn('本地后端搜索失败:',e);
     return null;
+  }finally{
+    clearTimeout(timer);
+    if(searchCtl===ctl)searchCtl=null;
   }
 }
 
@@ -727,11 +936,50 @@ function addRc(s){recent=recent.filter(x=>x.code!==s.code);recent.unshift({code:
 function openS(){$('sMod').classList.add('show');$('sInp').value='';$('sInp').focus();sFocIdx=-1;$('rsL').innerHTML='';$('rsT').style.display='none';renderRc();}
 function closeS(){$('sMod').classList.remove('show');}
 function renderRc(){if(!recent.length){$('rcT').style.display='none';$('rcL').style.display='none';$('rcL').innerHTML='';return;}$('rcT').style.display='block';$('rcL').style.display='';$('rcL').innerHTML=recent.map(s=>`<div class="si" data-c="${s.code}" data-n="${s.name}" data-s="${s.secid}" data-m="${s.mkt}"><span class="c">${s.code}</span><span class="n">${s.name}</span><span class="m">${s.mkt==0?'深A':s.mkt==1?'沪A':'北A'}</span></div>`).join('');}
-async function doS(kw){if(!kw.trim()){$('rsL').innerHTML='';$('rsT').style.display='none';$('rcT').style.display='';$('rcL').style.display='';renderRc();return;}$('rcT').style.display='none';$('rcL').style.display='none';try{console.log('搜索:', kw);const d=await searchStocks(kw);console.log('搜索响应:', d);const its=(d&&d.QuotationCodeTable&&d.QuotationCodeTable.Data)||[];$('rsT').style.display='block';if(!its.length){$('rsL').innerHTML='<div style="padding:16px;text-align:center;color:var(--text3);font-size:12px">无结果</div>';return;}$('rsL').innerHTML=its.slice(0,10).map(it=>{const m=it.Market!=null?it.Market:(it.MarketId!=null?it.MarketId:it.MktNum);const secid=it.secid||(m==1?'1.':'0.')+it.Code;return`<div class="si" data-c="${it.Code}" data-n="${it.Name}" data-s="${secid}" data-m="${m}"><span class="c">${it.Code}</span><span class="n">${it.Name}</span><span class="m">${m==0?'深A':m==1?'沪A':m==2?'北A':'其他'}</span></div>`;}).join('');sFocIdx=-1;}catch(e){console.error('搜索错误:', e);}}
+// ===== 搜索（带加载态 / 超时 / 重试）=====
+let searchSeq=0, searchKick=null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function smLoading(text){return '<div class="sm-status"><span class="sm-spin"></span><span>'+text+'</span></div>';}
+function smError(msg,kw){return '<div class="sm-status">'+esc(msg)+'<span class="sm-retry" data-kw="'+encodeURIComponent(kw)+'">点击重试</span></div>';}
+async function doS(kw){
+  const seq=++searchSeq;
+  kw=(kw||'').trim();
+  if(!kw){
+    clearTimeout(searchKick);
+    $('rsL').innerHTML='';$('rsT').style.display='none';
+    $('rcT').style.display='';$('rcL').style.display='';renderRc();return;
+  }
+  $('rcT').style.display='none';$('rcL').style.display='none';
+  $('rsT').style.display='block';
+  $('rsL').innerHTML=smLoading('搜索中…');
+  // 超过 2.5 秒还没回来，提示一下是数据源慢，不是卡死
+  clearTimeout(searchKick);
+  searchKick=setTimeout(()=>{
+    if(seq===searchSeq&&$('rsL').querySelector('.sm-spin'))$('rsL').innerHTML=smLoading('数据源较慢，仍在搜索…');
+  },2500);
+  try{
+    const d=await searchStocks(kw);
+    if(seq!==searchSeq)return; // 已被更新的关键词覆盖，丢弃旧结果
+    clearTimeout(searchKick);
+    const its=(d&&d.QuotationCodeTable&&d.QuotationCodeTable.Data)||[];
+    if(!its.length){$('rsL').innerHTML='<div class="sm-status">没有找到「'+esc(kw)+'」相关的股票</div>';return;}
+    $('rsL').innerHTML=its.slice(0,10).map(it=>{
+      const m=it.Market!=null?it.Market:(it.MarketId!=null?it.MarketId:it.MktNum);
+      const secid=it.secid||(m==1?'1.':'0.')+it.Code;
+      return `<div class="si" data-c="${it.Code}" data-n="${it.Name}" data-s="${secid}" data-m="${m}"><span class="c">${it.Code}</span><span class="n">${it.Name}</span><span class="m">${m==0?'深A':m==1?'沪A':m==2?'北A':'其他'}</span></div>`;
+    }).join('');
+    sFocIdx=-1;
+  }catch(e){
+    if(seq!==searchSeq)return;
+    clearTimeout(searchKick);
+    console.error('搜索错误:',e);
+    $('rsL').innerHTML=smError('搜索失败：'+((e&&e.message)||'网络问题'),kw);
+  }
+}
 function selItem(el){if(trainSession)endTrain();curStock={code:el.dataset.c,name:el.dataset.n,secid:el.dataset.s,mkt:el.dataset.m};addRc(curStock);renderRc();closeS();loadK();}
-$('sInp').addEventListener('input',()=>{clearTimeout(sTm);sTm=setTimeout(()=>doS($('sInp').value),300);});
+$('sInp').addEventListener('input',()=>{clearTimeout(sTm);const v=$('sInp').value.trim();if(v&&!$('rsL').querySelector('.si')){$('rsT').style.display='block';$('rsL').innerHTML=smLoading('搜索中…');}sTm=setTimeout(()=>doS($('sInp').value),300);});
 $('sInp').addEventListener('keydown',e=>{const its=$('sRes').querySelectorAll('.si');if(e.key==='ArrowDown'){e.preventDefault();sFocIdx=Math.min(sFocIdx+1,its.length-1);its.forEach((el,i)=>el.classList.toggle('fc',i===sFocIdx));if(its[sFocIdx])its[sFocIdx].scrollIntoView({block:'nearest'});}else if(e.key==='ArrowUp'){e.preventDefault();sFocIdx=Math.max(sFocIdx-1,0);its.forEach((el,i)=>el.classList.toggle('fc',i===sFocIdx));}else if(e.key==='Enter'){e.preventDefault();if(sFocIdx>=0&&its[sFocIdx])selItem(its[sFocIdx]);else if(its.length)selItem(its[0]);}else if(e.key==='Escape')closeS();});
-$('sRes').addEventListener('click',e=>{const i=e.target.closest('.si');if(i)selItem(i);});
+$('sRes').addEventListener('click',e=>{const r=e.target.closest('.sm-retry');if(r){e.preventDefault();e.stopPropagation();$('sInp').value=decodeURIComponent(r.dataset.kw||'');doS($('sInp').value);return;}const i=e.target.closest('.si');if(i)selItem(i);});
 $('sBk').addEventListener('click',closeS);
 $('symBtn').addEventListener('click',openS);
 
@@ -740,7 +988,7 @@ async function loadK(restoreDate, restoreRp){
   if(!curStock)return;
   const myVer=++loadKVer;
   exitRp();ld(true);$('chLoad').classList.add('show');$('chHint').classList.add('hidden');
-  curStockCap=null;fetchStockCap();fetchStockProfile();
+  curStockCap=null;fetchStockCap();fetchStockProfile();fetchValuation(curStock);fetchIndustry(curStock);
   console.log('loadK: 加载股票', curStock, 'ver='+myVer);
 
   // 使用东方财富API（始终获取日K）
@@ -854,6 +1102,7 @@ function buildPad(len){
     dates: src.map(d=>d.date).concat(Array(PAD_RIGHT).fill('')),
     ohlc: src.map(d=>[d.open,d.close,d.low,d.high]).concat(Array(PAD_RIGHT).fill('-')),
     vols: src.map(d=>d.vol).concat(Array(PAD_RIGHT).fill('-')),
+    pes: src.map(d=>{const v=peAt(d.date);return (v&&v.pe_ttm!=null)?v.pe_ttm:null;}).concat(Array(PAD_RIGHT).fill(null)),
     realLen: len
   };
 }
@@ -1128,9 +1377,15 @@ function renderC(dataLen,resetView){
   else if(visibleCount>100){barMinW=3;barMaxW=18;}
   else if(visibleCount>50){barMinW=4;barMaxW=24;}
 
+  // PE 副图：历史中位数参考线（判断当前估值处在历史什么位置）
+  const lastDate=(dataLen>0&&fullData[dataLen-1])?fullData[dataLen-1].date:'';
+  const med=peMedian(lastDate);
+  const showPe=peOpen&&valSeries.length>0; // 收起时把空间还给主图
+
   const opt={
     backgroundColor:'#fff',animation:false,
     legend:{show:false},
+    graphic:showPe?[{type:'text',left:14,top:'77.4%',silent:true,style:{text:'PE(TTM)',fill:'#ab47bc',font:'10px sans-serif'}}]:[],
     tooltip:{
       trigger:'axis',
       axisPointer:{type:'cross',crossStyle:{color:'#787b86',width:1},lineStyle:{color:'#787b86',width:1,type:'dashed'}},
@@ -1158,29 +1413,40 @@ function renderC(dataLen,resetView){
           `<span style="color:#4fc3f7">MA10</span><span style="font-weight:500">${ma10Val?ma10Val.toFixed(4):'-'}</span>`+
           `<span style="color:#ce93d8">MA20</span><span style="font-weight:500">${ma20Val?ma20Val.toFixed(4):'-'}</span>`+
           `<span style="color:#81c784">MA60</span><span style="font-weight:500">${ma60Val?ma60Val.toFixed(4):'-'}</span>`+
-          `<span style="color:#787b86">换手率</span><span style="font-weight:500">${d.turn}%</span></div>`;
+          `<span style="color:#787b86">换手率</span><span style="font-weight:500">${d.turn}%</span>`+peTipRows(d)+`</div>`;
       }
     },
     axisPointer:{link:[{xAxisIndex:'all'}],label:{backgroundColor:'#505862',color:'#fff',fontSize:10,padding:[3,6]}},
-    grid:[{left:10,right:56,top:46,bottom:'26%'},{left:10,right:56,top:'78%',bottom:20}],
+    grid:showPe
+      ?[{left:10,right:56,top:46,bottom:'44%'},{left:10,right:56,top:'62%',bottom:'28%'},{left:10,right:56,top:'76%',bottom:18}]
+      :[{left:10,right:56,top:46,bottom:'26%'},{left:10,right:56,top:'78%',bottom:20}],
     xAxis:[
       {type:'category',data:pd.dates,gridIndex:0,axisLine:{lineStyle:{color:'#e0e3eb'}},axisTick:{show:false},axisLabel:{color:'#787b86',fontSize:10},splitLine:{show:true,lineStyle:{color:'rgba(224,227,235,.35)'}},boundaryGap:true,axisPointer:{label:{show:true},snap:true}},
-      {type:'category',data:pd.dates,gridIndex:1,axisLine:{lineStyle:{color:'#e0e3eb'}},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:false},boundaryGap:true,axisPointer:{label:{show:false}}}
+      {type:'category',data:pd.dates,gridIndex:1,axisLine:{lineStyle:{color:'#e0e3eb'}},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:false},boundaryGap:true,axisPointer:{label:{show:false}}},
+      ...(showPe?[{type:'category',data:pd.dates,gridIndex:2,axisLine:{lineStyle:{color:'#e0e3eb'}},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:false},boundaryGap:true,axisPointer:{label:{show:false}}}]:[])
     ],
     yAxis:[
       {scale:true,gridIndex:0,position:'right',axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:'rgba(224,227,235,.4)'}},axisLabel:{color:'#787b86',fontSize:10,margin:6}},
-      {scale:true,gridIndex:1,position:'right',axisLine:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{color:'#787b86',fontSize:9,margin:6,formatter:v=>fV(v)}}
+      {scale:true,gridIndex:1,position:'right',axisLine:{show:false},axisTick:{show:false},splitLine:{show:false},axisLabel:{color:'#787b86',fontSize:9,margin:6,formatter:v=>fV(v)}},
+      ...(showPe?[{scale:true,gridIndex:2,position:'right',axisLine:{show:false},axisTick:{show:false},splitLine:{lineStyle:{color:'rgba(224,227,235,.35)'}},axisLabel:{color:'#787b86',fontSize:9,margin:6,formatter:v=>v},
+       min:v=>{const lo=(med!=null&&med>=v.min/1.6)?Math.min(v.min,med):v.min;return Math.floor(lo>0?lo*0.985:lo*1.015);},
+       max:v=>{const hi=(med!=null&&med<=v.max*1.6)?Math.max(v.max,med):v.max;return Math.ceil(hi>0?hi*1.015:hi*0.985);}}]:[])
     ],
-    dataZoom:[{type:'inside',xAxisIndex:[0,1],start:zS,end:zE}],
+    dataZoom:[{type:'inside',xAxisIndex:showPe?[0,1,2]:[0,1],start:zS,end:zE}],
     series:[
       {name:'K',type:'candlestick',xAxisIndex:0,yAxisIndex:0,data:pd.ohlc,itemStyle:{color:'#ef5350',color0:'#26a69a',borderColor:'#ef5350',borderColor0:'#26a69a',borderWidth:1},barMinWidth:barMinW,barMaxWidth:barMaxW},
       {name:'MA5',type:'line',xAxisIndex:0,yAxisIndex:0,data:pma5,smooth:0.3,showSymbol:false,lineStyle:{width:1.5,color:'#f5a623'}},
       {name:'MA10',type:'line',xAxisIndex:0,yAxisIndex:0,data:pma10,smooth:0.3,showSymbol:false,lineStyle:{width:1.5,color:'#4fc3f7'}},
       {name:'MA20',type:'line',xAxisIndex:0,yAxisIndex:0,data:pma20,smooth:0.3,showSymbol:false,lineStyle:{width:1.5,color:'#ce93d8'}},
       {name:'MA60',type:'line',xAxisIndex:0,yAxisIndex:0,data:pma60,smooth:0.3,showSymbol:false,lineStyle:{width:1.5,color:'#81c784'}},
-      {name:'V',type:'bar',xAxisIndex:1,yAxisIndex:1,data:pd.vols,itemStyle:{color:p=>{const d=fullData[p.dataIndex];return d&&d.close>=d.open?'rgba(239,83,80,.35)':'rgba(38,166,154,.35)';}},barMinWidth:Math.max(2,barMinW-1),barMaxWidth:Math.max(20,barMaxW-2)}
+      {name:'V',type:'bar',xAxisIndex:1,yAxisIndex:1,data:pd.vols,itemStyle:{color:p=>{const d=fullData[p.dataIndex];return d&&d.close>=d.open?'rgba(239,83,80,.35)':'rgba(38,166,154,.35)';}},barMinWidth:Math.max(2,barMinW-1),barMaxWidth:Math.max(20,barMaxW-2)},
+      ...(showPe?[{name:'PE',type:'line',xAxisIndex:2,yAxisIndex:2,data:pd.pes,showSymbol:false,connectNulls:true,smooth:false,lineStyle:{width:1.4,color:'#ab47bc'},itemStyle:{color:'#ab47bc'},areaStyle:{color:'rgba(171,71,188,.07)'}}]:[])
     ]
   };
+  // 中位数参考线（副图轴线留出余量，保证这条线看得见）
+  if(showPe&&med!=null&&opt.series[6]){
+    opt.series[6].markLine={silent:true,symbol:'none',lineStyle:{color:'#ab47bc',type:'dashed',width:1,opacity:.5},label:{position:'insideEndTop',formatter:'PE中位 '+med,color:'#ab47bc',fontSize:9},data:[{yAxis:med}]};
+  }
   if(!rpMode&&dataLen>0){const last=fullData[dataLen-1],up=last.chg>=0;opt.series[0].markLine={silent:true,symbol:'none',lineStyle:{color:up?'#ef5350':'#26a69a',type:'dashed',width:1,opacity:.5},label:{position:'end',formatter:last.close.toFixed(2),color:'#fff',backgroundColor:up?'#ef5350':'#26a69a',padding:[2,6],borderRadius:2,fontSize:10},data:[{yAxis:last.close}]};}
   const tm=getTradeMarkers(dataLen);if(tm.length)opt.series[0].markPoint={data:tm,animation:false};
   chart.setOption(opt,true);
@@ -1394,7 +1660,7 @@ function stepB(){
 function startP(){if(!rpMode)return;if(dailyVisibleLen>=dailyData.length)enterRp(Math.min(60,dailyData.length));playing=true;$('bPl').classList.add('playing');$('plIc').innerHTML='<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';tick();}
 function stopP(){playing=false;clearTimeout(playTm);$('bPl').classList.remove('playing');$('plIc').innerHTML='<path d="M8 5v14l11-7z"/>';}
 function tick(){if(!playing)return;stepF();if(dailyVisibleLen<dailyData.length)playTm=setTimeout(tick,playSpd);else{stopP();if(curTab==='sim'||curTab==='train')renderTrain();toast('回放完成');}}
-function updPrg(){const t=dailyData.length;const p=$('prg');p.max=t;p.value=dailyVisibleLen;const pct=t?(dailyVisibleLen/t*100):0;p.style.background='linear-gradient(to right,var(--accent) '+pct+'%,var(--border) '+pct+'%)';if(rpMode&&t){const d=dailyData[Math.min(dailyVisibleLen,t)-1];$('pLbl').textContent=(d?d.date:'')+' · '+dailyVisibleLen+'/'+t;}else $('pLbl').textContent=t?'共 '+t+' 根':'就绪';}
+function updPrg(){const t=dailyData.length;const p=$('prg');p.max=t;p.value=dailyVisibleLen;const pct=t?(dailyVisibleLen/t*100):0;p.style.background='linear-gradient(to right,var(--accent) '+pct+'%,var(--border) '+pct+'%)';if(rpMode&&t){const d=dailyData[Math.min(dailyVisibleLen,t)-1];$('pLbl').textContent=(d?d.date:'')+' · '+dailyVisibleLen+'/'+t;}else $('pLbl').textContent=t?'共 '+t+' 根':'就绪';updPeTag();}
 
 // ===== Watchlist (grouped) =====
 function renderWl(){
@@ -1621,6 +1887,8 @@ $('pg').addEventListener('click',async e=>{
   if(visibleLen>0)updOHLC(fullData[visibleLen-1]);updPrg();
 });
 $('bChip').addEventListener('click',toggleChip);
+$('bPe').classList.toggle('act',peOpen);
+$('bPe').addEventListener('click',()=>setPeOpen(!peOpen));
 $('chipPanelClose').addEventListener('click',()=>{if(chipShow)toggleChip();});
 $('bLt').addEventListener('click',()=>{if(!dailyData.length)return;stopP();dailyVisibleLen=dailyData.length;fullData=toViewData(curKlt,dailyVisibleLen);visibleLen=fullData.length;buildPad(visibleLen);savedZoom=null;renderC(visibleLen,true);if(visibleLen>0)updOHLC(fullData[visibleLen-1]);updPrg();toast('已跳到最新');});
 function togglePanel(){
@@ -1891,7 +2159,7 @@ async function startRandomTrain(){
 
   const myVer=++loadKVer;
   curStock={code:stock.code,name:stock.name,secid:stock.secid,mkt:stock.mkt};
-  curStockCap=null;
+  curStockCap=null;fetchValuation(curStock);fetchIndustry(curStock);
   exitRp(true);ld(true);$('chLoad').classList.add('show');$('chHint').classList.add('hidden');
   const data=await fetchEastmoneyKline(curStock);
   if(myVer!==loadKVer){console.log('startRandomTrain v'+myVer+' 已被新请求取代，丢弃');if(btn){btn.disabled=false;btn.textContent='随机训练';}return;}

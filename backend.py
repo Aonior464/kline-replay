@@ -20,6 +20,9 @@ from Ashare import get_price as ashare_get_price
 from typing import Optional, List, Dict, Any
 import uvicorn
 from datetime import datetime
+import time
+import bisect
+import threading
 import pandas as pd
 
 app = FastAPI(title="股票数据API", version="1.0.0")
@@ -125,64 +128,102 @@ BUILTIN_INDICES = [
 ]
 
 
-def get_all_symbols() -> pd.DataFrame:
-    """获取A股股票+ETF+可转债+指数列表（带缓存）"""
-    global _stock_list_cache, _etf_list_cache, _bond_list_cache, _index_list_cache, _list_cache_time
-    # 缓存30分钟
-    if (_list_cache_time is None or
-        (datetime.now() - _list_cache_time).total_seconds() > 1800):
-        # A股列表
-        try:
-            _stock_list_cache = ak.stock_info_a_code_name()
-            print(f"A股列表: {len(_stock_list_cache)}只")
-        except Exception as e:
-            print(f"获取A股列表失败: {e}")
-            if _stock_list_cache is None:
-                _stock_list_cache = pd.DataFrame(columns=["code", "name"])
+_list_refreshing = False
 
-        # ETF列表
+
+def _refresh_symbols():
+    """真正去拉取列表（慢，含多次网络请求）——只在冷启动或后台刷新时调用"""
+    global _stock_list_cache, _etf_list_cache, _bond_list_cache, _index_list_cache, _list_cache_time
+    # A股列表
+    try:
+        _stock_list_cache = ak.stock_info_a_code_name()
+        print(f"A股列表: {len(_stock_list_cache)}只")
+    except Exception as e:
+        print(f"获取A股列表失败: {e}")
+        if _stock_list_cache is None:
+            _stock_list_cache = pd.DataFrame(columns=["code", "name"])
+
+    # ETF列表
+    try:
         try:
-            try:
-                etf_list = ak.fund_etf_spot_em()
-                if etf_list is not None and not etf_list.empty and "代码" in etf_list.columns:
-                    _etf_list_cache = etf_list[["代码", "名称"]].rename(columns={"代码": "code", "名称": "name"})
-                    print(f"ETF列表: {len(_etf_list_cache)}只")
-                else:
-                    raise ValueError("ETF数据为空")
-            except Exception as e1:
-                print(f"东方财富ETF失败: {e1}")
-                if _etf_list_cache is None:
-                    _etf_list_cache = pd.DataFrame(BUILTIN_ETFS, columns=["code", "name"])
-        except Exception as e:
-            print(f"获取ETF失败: {e}")
+            etf_list = ak.fund_etf_spot_em()
+            if etf_list is not None and not etf_list.empty and "代码" in etf_list.columns:
+                _etf_list_cache = etf_list[["代码", "名称"]].rename(columns={"代码": "code", "名称": "name"})
+                print(f"ETF列表: {len(_etf_list_cache)}只")
+            else:
+                raise ValueError("ETF数据为空")
+        except Exception as e1:
+            print(f"东方财富ETF失败: {e1}")
             if _etf_list_cache is None:
                 _etf_list_cache = pd.DataFrame(BUILTIN_ETFS, columns=["code", "name"])
+    except Exception as e:
+        print(f"获取ETF失败: {e}")
+        if _etf_list_cache is None:
+            _etf_list_cache = pd.DataFrame(BUILTIN_ETFS, columns=["code", "name"])
 
-        # 可转债列表
-        try:
-            bond_df = ak.bond_zh_cov()
-            if bond_df is not None and not bond_df.empty:
-                code_col = [c for c in bond_df.columns if "代码" in c]
-                name_col = [c for c in bond_df.columns if ("简称" in c or "名称" in c) and "正股" not in c]
-                if code_col and name_col:
-                    _bond_list_cache = bond_df[[code_col[0], name_col[0]]].rename(
-                        columns={code_col[0]: "code", name_col[0]: "name"})
-                    _bond_list_cache["code"] = _bond_list_cache["code"].astype(str).str.zfill(6)
-                    print(f"可转债列表: {len(_bond_list_cache)}只")
-                else:
-                    _bond_list_cache = pd.DataFrame(columns=["code", "name"])
+    # 可转债列表
+    try:
+        bond_df = ak.bond_zh_cov()
+        if bond_df is not None and not bond_df.empty:
+            code_col = [c for c in bond_df.columns if "代码" in c]
+            name_col = [c for c in bond_df.columns if ("简称" in c or "名称" in c) and "正股" not in c]
+            if code_col and name_col:
+                _bond_list_cache = bond_df[[code_col[0], name_col[0]]].rename(
+                    columns={code_col[0]: "code", name_col[0]: "name"})
+                _bond_list_cache["code"] = _bond_list_cache["code"].astype(str).str.zfill(6)
+                print(f"可转债列表: {len(_bond_list_cache)}只")
             else:
                 _bond_list_cache = pd.DataFrame(columns=["code", "name"])
+        else:
+            _bond_list_cache = pd.DataFrame(columns=["code", "name"])
+    except Exception as e:
+        print(f"获取可转债失败: {e}")
+        if _bond_list_cache is None:
+            _bond_list_cache = pd.DataFrame(columns=["code", "name"])
+
+    # 指数列表（内置）
+    _index_list_cache = pd.DataFrame(
+        [(c, n) for c, n, _ in BUILTIN_INDICES], columns=["code", "name"])
+
+    _list_cache_time = datetime.now()
+
+
+def _kick_refresh():
+    """后台线程刷新列表，避免阻塞搜索请求"""
+    global _list_refreshing
+    if _list_refreshing:
+        return
+
+    def _run():
+        global _list_refreshing
+        _list_refreshing = True
+        try:
+            _refresh_symbols()
+            print("股票列表后台刷新完成")
         except Exception as e:
-            print(f"获取可转债失败: {e}")
-            if _bond_list_cache is None:
-                _bond_list_cache = pd.DataFrame(columns=["code", "name"])
+            print(f"股票列表后台刷新失败: {e}")
+        finally:
+            _list_refreshing = False
 
-        # 指数列表（内置）
-        _index_list_cache = pd.DataFrame(
-            [(c, n) for c, n, _ in BUILTIN_INDICES], columns=["code", "name"])
+    threading.Thread(target=_run, daemon=True).start()
 
-        _list_cache_time = datetime.now()
+
+def get_all_symbols() -> pd.DataFrame:
+    """获取A股股票+ETF+可转债+指数列表（带缓存，过期后台刷新，不阻塞搜索）"""
+    global _list_cache_time
+    has_cache = _stock_list_cache is not None and not _stock_list_cache.empty
+    stale = (_list_cache_time is None or
+             (datetime.now() - _list_cache_time).total_seconds() > 1800)
+    if stale:
+        if not has_cache:
+            # 冷启动：必须同步加载一次，否则搜索无数据
+            try:
+                _refresh_symbols()
+            except Exception as e:
+                print(f"股票列表加载失败: {e}")
+        else:
+            # 有旧数据：立即返回旧数据，后台悄悄更新
+            _kick_refresh()
 
     dfs = []
     for cache in [_stock_list_cache, _etf_list_cache, _bond_list_cache, _index_list_cache]:
@@ -194,13 +235,13 @@ def get_all_symbols() -> pd.DataFrame:
 
 
 @app.get("/api/health")
-async def health():
+def health():
     """健康检查"""
     return {"status": "ok", "timestamp": datetime.now().isoformat()}
 
 
 @app.get("/api/search")
-async def search_stock(keyword: str = Query(..., description="搜索关键词")):
+def search_stock(keyword: str = Query(..., description="搜索关键词")):
     """
     搜索股票/ETF
     返回格式与东方财富API兼容
@@ -212,9 +253,9 @@ async def search_stock(keyword: str = Query(..., description="搜索关键词"))
     try:
         stock_list = get_all_symbols()
 
-        # 搜索匹配
-        mask = (stock_list["code"].str.contains(keyword, case=False, na=False) |
-                stock_list["name"].str.contains(keyword, case=False, na=False))
+        # 搜索匹配（regex=False：关键词里的括号等按普通字符处理，避免正则报错）
+        mask = (stock_list["code"].astype(str).str.contains(keyword, case=False, na=False, regex=False) |
+                stock_list["name"].astype(str).str.contains(keyword, case=False, na=False, regex=False))
         results = stock_list[mask].head(30)
 
         # 转换为东方财富格式
@@ -365,7 +406,7 @@ def apply_forward_adjust(df):
 
 
 @app.get("/api/stock/kline")
-async def get_kline(
+def get_kline(
     secid: str = Query(..., description="证券ID，格式: 1.600000 或 0.000001"),
     klt: int = Query(101, description="K线类型: 101=日K, 102=周K, 103=月K"),
     fqt: int = Query(1, description="复权类型: 0=不复权, 1=前复权, 2=后复权"),
@@ -532,7 +573,7 @@ async def get_kline(
 
 
 @app.get("/api/stock/info")
-async def get_stock_info(secid: str = Query(..., description="证券ID")):
+def get_stock_info(secid: str = Query(..., description="证券ID")):
     """获取股票基础信息"""
     try:
         if "." in secid:
@@ -561,7 +602,7 @@ async def get_stock_info(secid: str = Query(..., description="证券ID")):
 
 
 @app.get("/api/stock/flow")
-async def get_money_flow(secid: str = Query(..., description="证券ID")):
+def get_money_flow(secid: str = Query(..., description="证券ID")):
     """获取资金流向（模拟数据，保持兼容性）"""
     try:
         return {
@@ -574,7 +615,7 @@ async def get_money_flow(secid: str = Query(..., description="证券ID")):
 
 
 @app.get("/api/stock/quote")
-async def get_stock_quote(secids: str = Query(..., description="证券ID列表，逗号分隔，如 1.600519,0.000858")):
+def get_stock_quote(secids: str = Query(..., description="证券ID列表，逗号分隔，如 1.600519,0.000858")):
     """批量获取实时报价（腾讯接口，极快）"""
     import urllib.request
     try:
@@ -622,7 +663,7 @@ async def get_stock_quote(secids: str = Query(..., description="证券ID列表�
 
 
 @app.get("/api/train/pool")
-async def get_train_pool():
+def get_train_pool():
     """
     获取随机训练股票池
     使用沪深300 + 中证500成分股（共~800只大市值A股）
@@ -691,7 +732,7 @@ async def get_train_pool():
 
 
 @app.get("/api/stock/cap")
-async def get_stock_cap(code: str = Query(..., description="股票代码，如600519")):
+def get_stock_cap(code: str = Query(..., description="股票代码，如600519")):
     """获取股票总市值（腾讯接口）"""
     import urllib.request
     try:
@@ -711,7 +752,7 @@ async def get_stock_cap(code: str = Query(..., description="股票代码，如60
 
 
 @app.get("/api/stock/profile")
-async def get_stock_profile(code: str = Query(..., description="股票代码")):
+def get_stock_profile(code: str = Query(..., description="股票代码")):
     """获取公司基本信息（东方财富）"""
     import urllib.request
     import json as _json
@@ -724,7 +765,7 @@ async def get_stock_profile(code: str = Query(..., description="股票代码")):
             "Referer": "https://emweb.securities.eastmoney.com",
             "Accept-Encoding": "gzip",
         })
-        resp = urllib.request.urlopen(req, timeout=8)
+        resp = urllib.request.urlopen(req, timeout=4)
         raw = resp.read()
         if raw[:2] == b'\x1f\x8b':
             raw = gzip.decompress(raw)
@@ -756,7 +797,7 @@ async def get_stock_profile(code: str = Query(..., description="股票代码")):
             try:
                 board_url = f"https://datacenter.eastmoney.com/securities/api/data/get?type=RPT_F10_CORETHEME_BOARDTYPE&sty=BOARD_NAME,BOARD_CODE,BOARD_TYPE&filter=(SECURITY_CODE=%22{code}%22)&p=1&ps=50&sr=1&st=BOARD_CODE&token=894050c76af8597a853f5b408b759f5d"
                 breq = urllib.request.Request(board_url, headers={"User-Agent": "Mozilla/5.0"})
-                bresp = urllib.request.urlopen(breq, timeout=8)
+                bresp = urllib.request.urlopen(breq, timeout=4)
                 bdata = _json.loads(bresp.read())
                 boards = bdata.get("result", {}).get("data", [])
                 skip = {"HS300_", "央视50_", "上证50_", "上证180_", "MSCI中国", "富时罗素", "标准普尔", "融资融券", "沪股通", "深股通", "证金持股", "茅指数"}
@@ -810,7 +851,7 @@ INDUSTRY_CHAIN = {
 
 
 @app.get("/api/stock/chain")
-async def get_stock_chain(code: str = Query(..., description="股票代码")):
+def get_stock_chain(code: str = Query(..., description="股票代码")):
     """获取产业链数据（行业模板+主营构成）"""
     import urllib.request
     import gzip
@@ -818,7 +859,7 @@ async def get_stock_chain(code: str = Query(..., description="股票代码")):
 
     def _fetch_json(url):
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://emweb.securities.eastmoney.com", "Accept-Encoding": "gzip"})
-        resp = urllib.request.urlopen(req, timeout=8)
+        resp = urllib.request.urlopen(req, timeout=5)
         raw = resp.read()
         if raw[:2] == b'\x1f\x8b':
             raw = gzip.decompress(raw)
@@ -863,6 +904,407 @@ async def get_stock_chain(code: str = Query(..., description="股票代码")):
         return {"data": None}
 
 
+# ===== 历史估值（PE / PB）=====
+# 数据源：
+#   1) 东方财富估值分析（stock_value_em）：2018-01 起，按交易日，含 PE(TTM)/PE(静)/PB/PS/总市值
+#   2) 百度股市通（stock_zh_valuation_baidu）：更早年份，但只有 PE(TTM) 且为周/月频稀疏采样
+# 两者按日期合并，同一天以东财为准；更早的日期用最近的前一个点近似。
+_valuation_cache: Dict[str, Any] = {}
+_VALUATION_TTL = 6 * 3600  # 缓存 6 小时
+
+
+def _num(v, nd=2):
+    """安全转 float，NaN/inf/非数 返回 None"""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    if f != f or f in (float("inf"), float("-inf")):
+        return None
+    return round(f, nd)
+
+
+def _fetch_valuation_em(code: str) -> List[Dict[str, Any]]:
+    """东方财富个股估值历史（日频，2018-01 至今）"""
+    df = ak.stock_value_em(symbol=code)
+    items: List[Dict[str, Any]] = []
+    if df is None or df.empty:
+        return items
+    for _, r in df.iterrows():
+        d = str(r.get("数据日期"))[:10]
+        if len(d) != 10:
+            continue
+        pe_ttm = _num(r.get("PE(TTM)"))
+        pe_static = _num(r.get("PE(静)"))
+        if pe_ttm is None and pe_static is None:
+            continue
+        items.append({
+            "date": d,
+            "pe_ttm": pe_ttm,
+            "pe_static": pe_static,
+            "pb": _num(r.get("市净率")),
+            "ps": _num(r.get("市销率")),
+            "total_mv": _num(r.get("总市值"), 0),
+            "close": _num(r.get("当日收盘价")),
+            "src": "eastmoney",
+        })
+    return items
+
+
+def _fetch_valuation_baidu(code: str) -> List[Dict[str, Any]]:
+    """百度股市通市盈率(TTM)历史（早期年份，稀疏采样）"""
+    df = ak.stock_zh_valuation_baidu(symbol=code, indicator="市盈率(TTM)", period="全部")
+    items: List[Dict[str, Any]] = []
+    if df is None or df.empty:
+        return items
+    for _, r in df.iterrows():
+        d = str(r.get("date"))[:10]
+        v = _num(r.get("value"))
+        if len(d) != 10 or v is None:
+            continue
+        items.append({"date": d, "pe_ttm": v, "src": "baidu"})
+    return items
+
+
+def _load_valuation(code: str) -> Dict[str, Any]:
+    """合并两个数据源的估值序列，带内存缓存"""
+    now = time.time()
+    hit = _valuation_cache.get(code)
+    if hit and now - hit["ts"] < _VALUATION_TTL:
+        return hit
+
+    merged: Dict[str, Dict[str, Any]] = {}
+    sources: List[str] = []
+
+    # 先放百度（覆盖更早年份），再放东财（同日覆盖，且含 PB 等字段）
+    for fn, name in ((_fetch_valuation_baidu, "baidu"), (_fetch_valuation_em, "eastmoney")):
+        try:
+            rows = fn(code)
+            if rows:
+                for it in rows:
+                    merged[it["date"]] = it
+                sources.append(name)
+        except Exception as e:
+            print(f"估值数据源 {name} 失败 {code}: {e}")
+
+    items = [merged[k] for k in sorted(merged.keys())]
+    payload = {
+        "code": code,
+        "sources": sources,
+        "items": items,
+        "ts": now,
+    }
+    if len(_valuation_cache) > 300:
+        _valuation_cache.clear()
+    _valuation_cache[code] = payload
+    return payload
+
+
+def _valuation_lookup(items: List[Dict[str, Any]], date: str) -> Optional[Dict[str, Any]]:
+    """取 date 当天或之前最近一个交易日的估值"""
+    if not items:
+        return None
+    dates = [it["date"] for it in items]
+    i = bisect.bisect_right(dates, date) - 1
+    if i < 0:
+        return None
+    return items[i]
+
+
+@app.get("/api/stock/valuation")
+def get_stock_valuation(
+    code: str = Query(..., description="股票代码，如 600519"),
+    refresh: int = Query(0, description="1=强制刷新缓存"),
+):
+    """历史估值序列：PE(TTM)/PE(静)/PB/市销率/总市值，按日期升序
+
+    - 2018-01 起为日频（东方财富）
+    - 更早年份来自百度股市通，为稀疏采样（周/月频），可用作近似参考
+    """
+    code = code.strip()
+    if refresh:
+        _valuation_cache.pop(code, None)
+    try:
+        data = _load_valuation(code)
+        items = data["items"]
+        if not items:
+            return {"data": None, "note": "该标的无估值数据（ETF/可转债或数据源不可用）"}
+        return {
+            "data": {
+                "code": code,
+                "sources": data["sources"],
+                "count": len(items),
+                "start": items[0]["date"],
+                "end": items[-1]["date"],
+                "items": items,
+            }
+        }
+    except Exception as e:
+        print(f"估值数据获取失败 {code}: {e}")
+        return {"data": None, "error": str(e)}
+
+
+@app.get("/api/stock/pe")
+def get_stock_pe(
+    code: str = Query(..., description="股票代码，如 600519"),
+    date: str = Query(..., description="日期 YYYY-MM-DD，取当日或之前最近交易日"),
+):
+    """查询指定日期（或之前最近交易日）的估值：PE(TTM)/PE(静)/PB/总市值"""
+    code = code.strip()
+    try:
+        data = _load_valuation(code)
+        items = data["items"]
+        row = _valuation_lookup(items, date)
+        if not row:
+            return {"data": None, "note": "该日期无估值数据"}
+        # 计算该 PE 在自身历史中的分位
+        pct = None
+        if row.get("pe_ttm"):
+            vals = sorted(x["pe_ttm"] for x in items if x.get("pe_ttm") and x["pe_ttm"] > 0)
+            if len(vals) >= 60:
+                pct = round(bisect.bisect_right(vals, row["pe_ttm"]) / len(vals) * 100, 1)
+        return {"data": {**row, "query_date": date, "pe_percentile": pct}}
+    except Exception as e:
+        print(f"PE查询失败 {code} {date}: {e}")
+        return {"data": None, "error": str(e)}
+
+
+# ===== 所属板块 + 行业平均 PE =====
+# 东财 slist 返回个股所属全部板块，顺序为：行业层级（一级→三级）→ 地域板块 → 概念板块。
+# 行业 PE 由板块成分股的 PE(TTM) 现场统计：市值加权 + 中位数，比单一板块点位更可解释。
+_industry_cache: Dict[str, Any] = {}
+_board_cache: Dict[str, Any] = {}
+_INDUSTRY_TTL = 1800  # 30 分钟
+
+_EM_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+    "Referer": "https://quote.eastmoney.com/",
+}
+
+
+def _em_json(url: str, tries: int = 3, timeout: int = 10):
+    """请求东方财富 JSON 接口，带重试（东财偶发掐连接）"""
+    import urllib.request
+    import json as _json
+    last = None
+    for _ in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=_EM_HEADERS)
+            raw = urllib.request.urlopen(req, timeout=timeout).read()
+            return _json.loads(raw.decode("utf-8", "replace"))
+        except Exception as e:
+            last = e
+            time.sleep(0.6)
+    raise last
+
+
+def _em_boards_of_stock(secid: str, tries: int = 2, timeout: int = 6) -> List[Dict[str, Any]]:
+    """个股所属板块列表（行业层级在前）"""
+    url = ("https://push2.eastmoney.com/api/qt/slist/get?spt=3&fltt=1&invt=2"
+           f"&fields=f12,f13,f14,f3&secid={secid}&pn=1&pz=40")
+    d = _em_json(url, tries=tries, timeout=timeout)
+    diff = (d.get("data") or {}).get("diff") or {}
+    rows = [diff[k] for k in sorted(diff.keys(), key=lambda x: int(x))]
+    out = []
+    for r in rows:
+        code, name = r.get("f12"), r.get("f14")
+        if not code or not name:
+            continue
+        out.append({"code": code, "name": name})
+    return out
+
+
+def _board_stats(bk: str, tries: int = 2, timeout: int = 8) -> Dict[str, Any]:
+    """板块成分股 PE 统计（市值加权 PE + 中位数 + 算术平均），附带成分股 PE 表"""
+    url = ("https://push2.eastmoney.com/api/qt/clist/get?pn=1&pz=500&po=1&np=1"
+           f"&fltt=2&invt=2&fid=f3&fs=b:{bk}&fields=f12,f14,f9,f20")
+    d = _em_json(url, tries=tries, timeout=timeout)
+    diff = (d.get("data") or {}).get("diff") or []
+    stocks = []
+    for r in diff:
+        pe = _num(r.get("f9"))
+        cap = _num(r.get("f20"), 0)
+        stocks.append({"code": r.get("f12"), "name": r.get("f14"), "pe": pe, "cap": cap})
+    vals = [s["pe"] for s in stocks if s["pe"] and s["pe"] > 0]
+    cap_sum = sum(s["cap"] for s in stocks if s["pe"] and s["pe"] > 0 and s["cap"])
+    ni_sum = sum(s["cap"] / s["pe"] for s in stocks if s["pe"] and s["pe"] > 0 and s["cap"])
+    vals_sorted = sorted(vals)
+    n = len(vals_sorted)
+    return {
+        "board": bk,
+        "count": len(stocks),
+        "pe_count": n,
+        "pe_weighted": round(cap_sum / ni_sum, 2) if ni_sum else None,
+        "pe_median": round(vals_sorted[n // 2], 2) if n else None,
+        "pe_mean": round(sum(vals) / n, 2) if n else None,
+        "stocks": stocks,
+    }
+
+
+def _s(v) -> str:
+    """安全转字符串（NaN/None -> ''）"""
+    if v is None:
+        return ""
+    try:
+        if v != v:  # NaN
+            return ""
+    except Exception:
+        pass
+    return str(v).strip()
+
+
+# ----- 巨潮（证监会/上市协会行业分类）静态市盈率表，全行业一次拉取 -----
+_cninfo_pe_cache: Dict[str, Any] = {"rows": None, "date": None, "ts": 0}
+
+
+def _cninfo_industry_pe() -> Dict[str, Any]:
+    """{行业名称: {pe_weighted, pe_median, pe_mean, count, date}}，按日缓存 6 小时"""
+    now = time.time()
+    if _cninfo_pe_cache["rows"] and now - _cninfo_pe_cache["ts"] < 6 * 3600:
+        return _cninfo_pe_cache["rows"]
+    from datetime import timedelta
+    rows: Dict[str, Any] = {}
+    used = None
+    for i in range(7):
+        day = (datetime.now() - timedelta(days=i)).strftime("%Y%m%d")
+        try:
+            df = ak.stock_industry_pe_ratio_cninfo(symbol="证监会行业分类", date=day)
+        except Exception as e:
+            print(f"巨潮行业PE {day} 失败: {e}")
+            continue
+        if df is None or df.empty:
+            continue
+        for _, r in df.iterrows():
+            name = _s(r.get("行业名称"))
+            if not name:
+                continue
+            rows[name] = {
+                "date": _s(r.get("变动日期"))[:10],
+                "count": _num(r.get("纳入计算公司数量"), 0),
+                "pe_weighted": _num(r.get("静态市盈率-加权平均")),
+                "pe_median": _num(r.get("静态市盈率-中位数")),
+                "pe_mean": _num(r.get("静态市盈率-算术平均")),
+            }
+        used = day
+        break
+    if rows:
+        _cninfo_pe_cache.update({"rows": rows, "date": used, "ts": now})
+    return rows
+
+
+def _cninfo_stock_industry(code: str) -> Optional[str]:
+    """巨潮公司概况中的「所属行业」（证监会/上市协会分类，如 酒、饮料和精制茶制造业）"""
+    df = ak.stock_profile_cninfo(symbol=code)
+    if df is None or df.empty:
+        return None
+    name = _s(df.iloc[0].get("所属行业"))
+    return name or None
+
+
+@app.get("/api/stock/industry")
+def get_stock_industry(
+    code: str = Query(..., description="股票代码，如 600519"),
+    secid: Optional[str] = Query(None, description="可选，如 1.600519"),
+    refresh: int = Query(0, description="1=强制刷新缓存"),
+):
+    """个股所属板块 + 行业平均 PE
+
+    - 行业归属：巨潮（证监会/上市协会分类）为主，东财行业板块链条（食品饮料→白酒Ⅲ）为增强
+    - 行业平均 PE：优先东财成分股市值加权（TTM 口径），失败时用巨潮静态市盈率（加权/中位数）
+    """
+    code = code.strip()
+    if refresh:
+        _industry_cache.pop(code, None)
+    hit = _industry_cache.get(code)
+    if hit and time.time() - hit["ts"] < _INDUSTRY_TTL:
+        return {"data": hit["data"]}
+
+    if not secid:
+        secid = ("1." if code.startswith(("6", "5", "9")) else "0.") + code
+
+    data: Dict[str, Any] = {
+        "code": code,
+        "boards": [],
+        "board_name": None,
+        "industry": None,
+        "board_pe": None,
+        "board_pe_median": None,
+        "board_count": None,
+        "industry_pe": None,
+        "industry_pe_median": None,
+        "industry_count": None,
+        "industry_pe_date": None,
+        "pe_basis": None,
+        "stock_pe": None,
+        "source": [],
+    }
+
+    # 1) 巨潮行业归属 + 行业静态 PE（稳定，不依赖东财行情接口）
+    try:
+        ind = _cninfo_stock_industry(code)
+        if ind:
+            data["industry"] = ind
+            data["source"].append("cninfo")
+            row = _cninfo_industry_pe().get(ind)
+            if row:
+                data["industry_pe"] = row["pe_weighted"]
+                data["industry_pe_median"] = row["pe_median"]
+                data["industry_count"] = row["count"]
+                data["industry_pe_date"] = row["date"]
+    except Exception as e:
+        print(f"巨潮行业获取失败 {code}: {e}")
+
+    # 2) 东财行业板块链 + 成分股加权 PE（可能被限流，失败不影响整体）
+    try:
+        boards = _em_boards_of_stock(secid, tries=1, timeout=5)
+        chain = []
+        for b in boards:
+            if b["name"].endswith("板块"):  # 地域板块，行业链到此结束
+                break
+            chain.append(b)
+            if len(chain) >= 3:
+                break
+        data["boards"] = chain
+        if chain:
+            # 东财返回顺序不固定：优先 Ⅲ 级、其次 Ⅱ 级；同类里取名字更长的（通常更具体）
+            main = max(chain, key=lambda b: _board_level(b["name"]) * 100 + len(b["name"]))
+            chain.sort(key=lambda b: _board_level(b["name"]))
+            data["boards"] = chain
+            data["board_name"] = main["name"]
+            stats = _board_stats(chain[-1]["code"], tries=1, timeout=6)
+            if stats.get("pe_weighted") or stats.get("pe_median"):
+                data["board_pe"] = stats["pe_weighted"]
+                data["board_pe_median"] = stats["pe_median"]
+                data["board_count"] = stats["count"]
+                data["source"].append("eastmoney")
+                mine = next((s for s in stats["stocks"] if s["code"] == code), None)
+                if mine and mine.get("pe"):
+                    data["stock_pe"] = mine["pe"]
+    except Exception as e:
+        print(f"东财行业板块获取失败 {code}: {e}")
+
+    if not data["industry"] and not data["boards"]:
+        return {"data": None, "note": "未获取到行业信息（数据源超时）"}
+
+    if data["board_pe"]:
+        data["pe_basis"] = "TTM"
+    elif data["industry_pe"]:
+        data["pe_basis"] = "静态"
+    _industry_cache[code] = {"ts": time.time(), "data": data}
+    return {"data": data}
+
+
+def _board_level(name: str) -> int:
+    """行业板块层级：Ⅰ < Ⅱ < Ⅲ（东财返回顺序不固定，按名称后缀判断更稳）"""
+    if name.endswith(("Ⅲ", "III")):
+        return 3
+    if name.endswith(("Ⅱ", "II")):
+        return 2
+    if name.endswith(("Ⅰ", "I")):
+        return 1
+    return 0
+
+
 def _to_ashare_code(secid: str) -> str:
     """将 secid (1.600519) 转为 Ashare 格式 (sh600519)"""
     if "." in secid:
@@ -874,7 +1316,7 @@ def _to_ashare_code(secid: str) -> str:
 
 
 @app.get("/api/quote")
-async def get_quote(secid: str = Query(..., description="证券ID")):
+def get_quote(secid: str = Query(..., description="证券ID")):
     """获取实时报价（最新1根日线）"""
     try:
         acode = _to_ashare_code(secid)
@@ -895,7 +1337,7 @@ async def get_quote(secid: str = Query(..., description="证券ID")):
 
 
 @app.get("/api/realtime/kline")
-async def get_realtime_kline(
+def get_realtime_kline(
     secid: str = Query(..., description="证券ID，格式: 1.600519"),
     frequency: str = Query("15m", description="周期: 1m,5m,15m,30m,60m"),
     count: int = Query(48, description="获取根数")
@@ -923,7 +1365,7 @@ async def get_realtime_kline(
 
 
 @app.get("/api/etf/holdings")
-async def get_etf_holdings(code: str = Query(..., description="ETF代码")):
+def get_etf_holdings(code: str = Query(..., description="ETF代码")):
     """获取ETF持仓占比"""
     import urllib.request
     import gzip
@@ -951,8 +1393,10 @@ async def get_etf_holdings(code: str = Query(..., description="ETF代码")):
 
 @app.on_event("startup")
 async def preload_train_pool():
-    """启动时后台预加载股票池"""
+    """启动时后台预加载股票池 + 搜索用的全市场列表（避免首次搜索卡十几秒）"""
     import asyncio
+    _kick_refresh()  # 线程里跑，不占事件循环
+
     async def _load():
         try:
             await get_train_pool()
