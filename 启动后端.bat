@@ -20,8 +20,8 @@ echo API文档:  http://localhost:8000/docs
 echo 按 Ctrl+C 停止服务
 echo.
 
-REM 2秒后自动打开前端页面
-start "" cmd /c "timeout /t 2 /nobreak >nul && start "" "%~dp0kline-replay.html""
+REM 2秒后自动打开前端页面（后端已把网页一并提供，只需要一个端口）
+start "" cmd /c "timeout /t 2 /nobreak >nul && start "" "http://127.0.0.1:8000/kline-replay.html""
 
 "%PYDIR%\python.exe" "%~dp0backend.py"
 

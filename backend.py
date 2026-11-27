@@ -1406,10 +1406,24 @@ async def preload_train_pool():
     asyncio.create_task(_load())
 
 
+# 静态页面：让 http://127.0.0.1:8000/kline-replay.html 直接可访问，
+# 这样只需要跑一个进程、一个端口，前端和接口同源，也不会再有跨域/开网页没反应的问题。
+# 注意：必须放在所有 API 路由之后，否则会吃掉 /api/*
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+PAGE_FILE = "kline-replay.html"
+try:
+    from fastapi.staticfiles import StaticFiles
+    if os.path.exists(os.path.join(BASE_DIR, PAGE_FILE)):
+        app.mount("/", StaticFiles(directory=BASE_DIR, html=False), name="static")
+except Exception as _e:
+    print(f"静态页面挂载失败: {_e}")
+
+
 if __name__ == "__main__":
     print("=" * 50)
-    print("股票数据后端服务")
+    print("K线回放 · 数据服务")
     print("=" * 50)
-    print("API文档: http://localhost:8000/docs")
+    print(f"页面:    http://127.0.0.1:8000/{PAGE_FILE}")
+    print("API文档: http://127.0.0.1:8000/docs")
     print("=" * 50)
     uvicorn.run(app, host="0.0.0.0", port=8000)
