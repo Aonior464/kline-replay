@@ -36,6 +36,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+# 页面不允许浏览器缓存：改了前端刷新就能看到，避免"后台更新了但页面还是旧的"
+@app.middleware("http")
+async def no_cache_html(request, call_next):
+    resp = await call_next(request)
+    path = request.url.path
+    if path.endswith(".html") or path.endswith(".js") or path.endswith(".css") or path == "/":
+        resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        resp.headers["Pragma"] = "no-cache"
+        resp.headers["Expires"] = "0"
+    return resp
+
 # 缓存股票列表
 _stock_list_cache = None
 _etf_list_cache = None
