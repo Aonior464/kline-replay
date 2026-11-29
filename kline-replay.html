@@ -1447,6 +1447,20 @@ function renderC(dataLen,resetView){
   if(showPe&&med!=null&&opt.series[6]){
     opt.series[6].markLine={silent:true,symbol:'none',lineStyle:{color:'#ab47bc',type:'dashed',width:1,opacity:.5},label:{position:'insideEndTop',formatter:'PE中位 '+med,color:'#ab47bc',fontSize:9},data:[{yAxis:med}]};
   }
+  // 当前回放位置的 PE 数值标签：直接标在副图上，不用靠曲线目测
+  if(showPe&&dataLen>0&&opt.series[6]){
+    const idx=dataLen-1;
+    const curPe=(idx>=0&&idx<pd.pes.length)?pd.pes[idx]:null;
+    if(curPe!=null){
+      opt.series[6].markPoint={
+        symbol:'circle',symbolSize:7,silent:true,
+        itemStyle:{color:'#ab47bc',borderColor:'#fff',borderWidth:1.5},
+        label:{show:true,position:'right',distance:8,formatter:()=>curPe.toFixed(2),color:'#fff',backgroundColor:'#ab47bc',padding:[2,6],borderRadius:3,fontSize:10,fontWeight:600},
+        data:[{coord:[pd.dates[idx],curPe]}]
+      };
+    }
+  }
+  // 主图：非回放时标出最新收盘价
   if(!rpMode&&dataLen>0){const last=fullData[dataLen-1],up=last.chg>=0;opt.series[0].markLine={silent:true,symbol:'none',lineStyle:{color:up?'#ef5350':'#26a69a',type:'dashed',width:1,opacity:.5},label:{position:'end',formatter:last.close.toFixed(2),color:'#fff',backgroundColor:up?'#ef5350':'#26a69a',padding:[2,6],borderRadius:2,fontSize:10},data:[{yAxis:last.close}]};}
   const tm=getTradeMarkers(dataLen);if(tm.length)opt.series[0].markPoint={data:tm,animation:false};
   chart.setOption(opt,true);
