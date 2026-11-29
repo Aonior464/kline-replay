@@ -119,7 +119,7 @@ pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
 启动器会依次做这些事（全自动，不需要你操作）：
 
 1. 先检查后端是不是已经在跑 —— 在跑就直接开页面，不会重复启动
-2. 没在跑就自动找可用的 Python：优先免安装版路径 → `py -3` → PATH 里的 `python`，并且会**实际试跑一次**校验
+2. 没在跑就自动找可用的 Python：`py -3` → PATH 里的 `python` → 免安装版路径，并且会**实际运行一次并校验输出的版本号**（Windows 商店的假 `python` 会返回成功但什么都不做，只看退出码会被它骗）
 3. 隐藏窗口启动 `backend.py`，输出写到 `backend.log`
 4. 每 0.5 秒轮询 `/api/health`，就绪后打开页面（最多等 40 秒）
 5. 失败会弹窗告诉你原因和日志位置，不会静默失败
@@ -234,7 +234,7 @@ kline-replay/
 ## 常见问题
 
 **Q：双击 `启动.vbs` 没反应 / 提示找不到 Python？**
-A：先装 Python（第 1 步）。如果你用的是免安装版 Python，把 `启动.vbs` 里的 `C:\Users\11\python312\python.exe` 改成你自己的路径；也可以双击 `启动后端.bat` 看黑窗口里的报错。
+A：先装 Python（第 1 步）。启动器会依次尝试 `py -3`、`python`、以及免安装版路径 `C:\Users\11\python312\python.exe`（这是作者本机的路径，别人机器上不存在会自动跳过）。你可以在 `FindPython()` 里把免安装版路径改成自己的；也可以双击 `启动后端.bat` 看黑窗口里的报错。
 
 **Q：页面打开是空白 / 一片白？**
 A：多半是后端没起来。看项目目录下的 `backend.log`，或者直接访问 <http://127.0.0.1:8000/api/health>，返回 `{"status":"ok"}` 才正常。ECharts 走 CDN，若网络受限可能图表不出来，刷新或换网络试试。

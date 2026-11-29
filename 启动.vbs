@@ -78,38 +78,42 @@ End Function
 
 ' 依次尝试：免安装版 → py 启动器 → PATH 里的 python
 Function FindPython()
-    Dim candidates, c, exe
+    Dim portable
     FindPython = ""
 
-    ' 免安装版（本机已验证可用）
-    If fso.FileExists("C:\Users\11\python312\python.exe") Then
-        If PyWorks("""C:\Users\11\python312\python.exe""") Then
-            FindPython = """C:\Users\11\python312\python.exe"""
-            Exit Function
-        End If
-    End If
-
-    ' 官方安装器自带的 py 启动器
+    ' 1) 官方安装器自带的 py 启动器（最通用）
     If PyWorks("py -3") Then
         FindPython = "py -3"
         Exit Function
     End If
 
-    ' PATH 里的 python（注意：Windows 应用商店的假 python 会返回失败）
+    ' 2) PATH 里的 python（注意：Windows 应用商店的假 python 会返回失败）
     If PyWorks("python") Then
         FindPython = "python"
         Exit Function
     End If
+
+    ' 3) 免安装版兜底（本机已有；换机器请改成你自己的路径）
+    portable = "C:\Users\11\python312\python.exe"
+    If fso.FileExists(portable) Then
+        If PyWorks("""" & portable & """") Then
+            FindPython = """" & portable & """"
+            Exit Function
+        End If
+    End If
 End Function
 
-' 试跑一次，确认这个解释器真的能用
+' 试跑一次并校验真实输出（商店版 python 会返回 0 但什么都不做，不能只看退出码）
 Function PyWorks(byExe)
-    Dim ex
+    Dim ex, out
     PyWorks = False
     On Error Resume Next
-    Set ex = ws.Exec(byExe & " -c ""import sys;sys.exit(0)""")
+    Set ex = ws.Exec(byExe & " -c ""import sys;sys.stdout.write('PYOK'+str(sys.version_info[0]))""")
     If Err.Number = 0 Then
-        If ex.ExitCode = 0 Then PyWorks = True
+        out = ex.StdOut.ReadAll
+        If Err.Number = 0 Then
+            If InStr(out, "PYOK3") > 0 Then PyWorks = True
+        End If
     End If
     Err.Clear
     On Error GoTo 0
